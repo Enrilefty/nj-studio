@@ -7,6 +7,18 @@ on:
     branches: [main]
 
 jobs:
+  python-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Ruff
+        run: python -m pip install ruff==0.17.8
+      - name: Check Python for syntax errors and likely bugs
+        run: ruff check --select E9,F63,F7,F82 .
+
   python-syntax:
     runs-on: ubuntu-latest
     steps:

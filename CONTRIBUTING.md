@@ -16,6 +16,9 @@ Thanks for your interest in contributing to **NJ Studio**!
 3. **Use cleared fonts only** (e.g. open-licensed Google Fonts such as Inter, Montserrat, Anton, JetBrains Mono, Playfair Display).
 4. **Verify your changes** before opening a PR (run `python -m py_compile` on changed Python files and TypeScript/lint checks where applicable).
 
+To run the Python lint check locally, install Ruff with `python -m pip install ruff==0.17.8` and run
+`ruff check --select E9,F63,F7,F82 .` from the repository root.
+
 ## Submitting a Pull Request
 
 1. Fork the repository and create a branch from `main`.

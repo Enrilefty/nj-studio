@@ -17,7 +17,7 @@ jobs:
       - name: Check Python syntax across engine/
         run: python -m compileall -q engine/
       - name: Install test dependencies
-        run: pip install pytest numpy
+        run: pip install pytest numpy scipy
       - name: Run tests
         run: pytest tests/
 

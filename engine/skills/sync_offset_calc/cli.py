@@ -7,6 +7,7 @@ import argparse
 import json
 import subprocess
 import sys
+import tempfile
 import numpy as np
 from pathlib import Path
 from typing import Tuple, Optional
@@ -33,9 +34,12 @@ def load_wav(path: Path) -> Tuple[np.ndarray, int]:
 
 def cross_correlation_offset(audio1: np.ndarray, audio2: np.ndarray, sr: int,
                              max_offset_sec: float = 2.0) -> float:
-    """Find offset in seconds using cross-correlation."""
-    max_offset_samples = int(max_offset_sec * sr)
+    """Measure the delay of audio1 relative to audio2, in seconds."""
+    if not np.isfinite(max_offset_sec) or max_offset_sec < 0:
+        raise ValueError("--max-offset must be a finite, non-negative number")
     n = min(len(audio1), len(audio2))
+    if not n:
+        raise ValueError("Cannot measure an empty audio track")
     audio1 = audio1[:n]
     audio2 = audio2[:n]
 
@@ -43,21 +47,24 @@ def cross_correlation_offset(audio1: np.ndarray, audio2: np.ndarray, sr: int,
     audio1 = audio1 - np.mean(audio1)
     audio2 = audio2 - np.mean(audio2)
 
+    if not np.any(audio1) or not np.any(audio2):
+        raise ValueError("Cannot measure drift without a varying signal in both tracks")
+
     # FFT-based cross-correlation
     fft_size = 1 << (2 * n - 1).bit_length()
     f1 = np.fft.rfft(audio1, fft_size)
     f2 = np.fft.rfft(audio2, fft_size)
     corr = np.fft.irfft(f1 * np.conj(f2), fft_size)
 
-    # Search around zero
-    center = len(corr) // 2
-    search_range = min(max_offset_samples, center)
-    start = center - search_range
-    end = center + search_range + 1
-    peak_idx = np.argmax(corr[start:end]) + start
-    offset_samples = peak_idx - center
-
-    return offset_samples / sr
+    # Zero lag is at index 0. Negative lags wrap around to the end.
+    lag = int(np.argmax(corr))
+    if lag > fft_size // 2:
+        lag -= fft_size
+    offset = lag / sr
+    # An out-of-range match must not turn into a weaker, unrelated in-range one.
+    if abs(offset) > max_offset_sec:
+        raise ValueError(f"Measured drift {offset:+.4f}s exceeds --max-offset {max_offset_sec:g}s")
+    return offset
 
 
 def main():
@@ -73,7 +80,7 @@ Examples:
     parser.add_argument("--audio", "-a", required=True, help="Audio file")
     parser.add_argument("--output", "-o", required=True, help="Output JSON")
     parser.add_argument("--sample-rate", type=int, default=48000, help="Sample rate for analysis")
-    parser.add_argument("--max-offset", type=float, default=2.0, help="Max search offset (seconds)")
+    parser.add_argument("--max-offset", type=float, default=2.0, help="Maximum accepted drift in seconds (inclusive)")
 
     args = parser.parse_args()
 
@@ -110,18 +117,23 @@ Examples:
             sys.exit(1)
 
         print("Computing cross-correlation...")
-        offset_sec = cross_correlation_offset(vid_audio, ref_audio, sr1, args.max_offset)
+        try:
+            offset_sec = cross_correlation_offset(vid_audio, ref_audio, sr1, args.max_offset)
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
         offset_frames = round(offset_sec * 60)  # Assuming 60fps
 
         print(f"Offset: {offset_sec:.4f}s ({offset_frames} frames @ 60fps)")
 
+        direction = "audio_late" if offset_sec > 0 else "video_late"
         result = {
             "video": str(video_path),
             "audio": str(audio_path),
             "offsetSeconds": round(offset_sec, 4),
             "offsetFrames": offset_frames,
             "sampleRate": sr1,
-            "direction": "audio_late" if offset_sec > 0 else "video_late"
+            "direction": "aligned" if offset_sec == 0 else direction
         }
 
         Path(args.output).write_text(json.dumps(result, indent=2), encoding="utf-8")

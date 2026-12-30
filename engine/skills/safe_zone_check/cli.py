@@ -19,6 +19,10 @@ SAFE_ZONES = {
 }
 
 
+# The 1080x1920 SafeZoneOverlay reserves its last 151 columns for UI icons.
+RIGHT_UI_START = 1080 - 151
+
+
 def get_video_dimensions(input_path: Path) -> Tuple[int, int]:
     """Get video width/height via ffprobe."""
     result = subprocess.run([
@@ -64,7 +68,9 @@ def detect_text_regions(input_path: Path, sample_frames: int = 10) -> List[Dict[
     return regions
 
 
-def check_safe_zone(regions: List[Dict[str, Any]], aspect: str, height: int) -> Dict[str, Any]:
+def check_safe_zone(
+    regions: List[Dict[str, Any]], aspect: str, height: int, width: int = 1080
+) -> Dict[str, Any]:
     """Check if regions fall within safe zone."""
     zone = SAFE_ZONES.get(aspect, SAFE_ZONES["9:16"])
     hard_top, hard_bottom = zone["hard"]
@@ -75,7 +81,25 @@ def check_safe_zone(regions: List[Dict[str, Any]], aspect: str, height: int) -> 
 
     for region in regions:
         y_center = region["y"] + region["height"] / 2
-        if y_center < hard_top or y_center > hard_bottom:
+        # The sampler only supplies a vertical estimate. Check actual edges
+        # when a full rectangle is available in 1080x1920 coordinates.
+        top = bottom = y_center
+        if aspect == "9:16" and (width, height) == (1080, 1920) and "x" in region and "width" in region:
+            top = region["y"]
+            bottom = top + region["height"]
+            right = region["x"] + region["width"]
+            if right > RIGHT_UI_START:
+                violations.append({
+                    "frame": region["frame"],
+                    "type": region["type"],
+                    "y": round(y_center),
+                    "right": right,
+                    "zone": f"right <= {RIGHT_UI_START}",
+                    "severity": "error"
+                })
+                continue
+
+        if top < hard_top or bottom > hard_bottom:
             violations.append({
                 "frame": region["frame"],
                 "type": region["type"],
@@ -83,7 +107,7 @@ def check_safe_zone(regions: List[Dict[str, Any]], aspect: str, height: int) -> 
                 "zone": f"{hard_top}-{hard_bottom}",
                 "severity": "error"
             })
-        elif y_center < rec_top or y_center > rec_bottom:
+        elif top < rec_top or bottom > rec_bottom:
             warnings.append({
                 "frame": region["frame"],
                 "type": region["type"],
@@ -128,7 +152,7 @@ Examples:
     print(f"Video: {w}x{h} ({args.aspect})")
 
     regions = detect_text_regions(input_path, args.sample_frames)
-    result = check_safe_zone(regions, args.aspect, h)
+    result = check_safe_zone(regions, args.aspect, h, width=w)
 
     output_data = {
         "input": str(input_path),

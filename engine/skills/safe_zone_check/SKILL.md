@@ -6,6 +6,8 @@ Validates that all critical content (headlines, hooks, CTAs, captions) falls wit
 - 4:5 (LinkedIn): y=180–1260 (hard)
 - 1:1 (Ads): y=270–810 (hard)
 
+For 1080×1920 regions with `x`, `y`, `width` and `height`, the checker compares the box edges to the vertical limits above. It also reserves the last 151 columns for the icons shown by `SafeZoneOverlay`. A box ending at `x + width = 929` fits because its last pixel is 928. The built-in sampler currently supplies only a vertical estimate, so those samples still use the vertical center and cannot detect right-edge overlap.
+
 ## CLI Usage
 
 ```bash

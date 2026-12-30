@@ -1,14 +1,20 @@
-import os
-import re
 import json
+import re
+import sys
+from pathlib import Path
 
-THEME_TOKENS_PATH = r".\engine\primitives\theme\ThemeTokens.ts"
-DIST_DIR = r".\engine\dist"
+# Support direct execution as well as python -m engine.theme.export_tokens.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from engine.paths import get_root  # noqa: E402
 
-os.makedirs(DIST_DIR, exist_ok=True)
+ENGINE_DIR = get_root() / "engine"
+THEME_TOKENS_PATH = ENGINE_DIR / "primitives" / "theme" / "ThemeTokens.ts"
+DIST_DIR = ENGINE_DIR / "dist"
 
-with open(THEME_TOKENS_PATH, "r", encoding="utf-8") as f:
-    content = f.read()
+try:
+    content = THEME_TOKENS_PATH.read_text(encoding="utf-8")
+except FileNotFoundError:
+    raise SystemExit(f"Theme token file not found: {THEME_TOKENS_PATH}")
 
 # Regular expression to extract packs
 packs = {}
@@ -87,6 +93,9 @@ for i, match in enumerate(pack_starts):
         "texture": texture,
         "motion": motion
     }
+
+if not packs:
+    raise SystemExit(f"No style packs found in {THEME_TOKENS_PATH}")
 
 print(f"Extracted {len(packs)} style packs.")
 
@@ -298,13 +307,14 @@ master_tokens_payload = {
 }
 
 # Save JSON
-json_path = os.path.join(DIST_DIR, "nj_studio_tokens.json")
+DIST_DIR.mkdir(parents=True, exist_ok=True)
+json_path = DIST_DIR / "nj_studio_tokens.json"
 with open(json_path, "w", encoding="utf-8") as f:
     json.dump(master_tokens_payload, f, indent=2)
 print(f"Saved Master Tokens JSON: {json_path}")
 
 # Generate Master CSS with HyperFrames Equivalents
-css_path = os.path.join(DIST_DIR, "nj_studio_tokens.css")
+css_path = DIST_DIR / "nj_studio_tokens.css"
 with open(css_path, "w", encoding="utf-8") as f:
     f.write("/* NJ STUDIO OS v8.0 — Apex Motion Craft, Zero Edge-Scrims, 43 Style Packs & Tactile Editorial Palettes */\n\n")
     

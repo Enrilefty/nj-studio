@@ -210,7 +210,7 @@ Examples:
     elif input_path.suffix.lower() == ".vtt":
         chunks = parse_vtt(content)
     elif input_path.suffix.lower() == ".json":
-        chunks = parse_json(content)
+        chunks = parse_json(content) if content.strip() else []
     else:
         print(f"Error: Unsupported format: {input_path.suffix}", file=sys.stderr)
         sys.exit(2)
